@@ -1,0 +1,775 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Merc contract desk</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A tabletop helper for BattleTech Hot Spots: Draconis Reach random mercenary contracts. Rolls contract type, employer, pay, support, transport, salvage and command rights as steps, plus tracks, complications and an opposing contract. Type in the employer, location and briefing yourself. Prints each contract as a front page with a negotiation steps table on the back. Dossier-style form.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a contract form on a desk. Sticky toolbar on top, one sheet below (yours, opposing, or the house branching table). */
+:root {
+  --bg: #e4e8e5;
+  --panel: #f2f5f2;
+  --field: #fbfcfb;
+  --ink: #15222b;
+  --muted: #58676f;
+  --line: #c3ccc8;
+  --accent: #1d5c78;
+  --accent-ink: #ffffff;
+  --brass: #8a5f08;
+  --font-display: "Chakra Petch", "Segoe UI", sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101619; --panel: #192125; --field: #0f1518; --ink: #dde5e2; --muted: #93a3a9;
+    --line: #2b373c; --accent: #6db4d1; --accent-ink: #0c1a21; --brass: #e0a94a; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101619; --panel: #192125; --field: #0f1518; --ink: #dde5e2; --muted: #93a3a9;
+  --line: #2b373c; --accent: #6db4d1; --accent-ink: #0c1a21; --brass: #e0a94a; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font: 400 15px/1.5 var(--font-body);
+  padding-block: 0 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+.wrap { max-width: 980px; margin: 0 auto; }
+.bar {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 9; background: var(--bg);
+  padding-block: 14px 10px; border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between;
+}
+h1 { font: 700 22px/1.1 var(--font-display); letter-spacing: .02em; margin: 0; }
+h1 small { display: block; font: 500 11px/1.4 var(--font-mono); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; margin-top: 4px; }
+.tabs, .actions { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+button { font: 500 13px/1 var(--font-body); cursor: pointer; border-radius: 3px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 9px 12px; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.primary:hover { filter: brightness(1.08); }
+.toolrow { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding-block: 12px; }
+.opts { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+.opt { display: flex; align-items: center; gap: 8px; margin: 0; }
+.opt select { width: auto; }
+#status { font: 500 12px var(--font-mono); color: var(--brass); min-height: 18px; }
+
+input, textarea, select {
+  width: 100%; font: 400 14px/1.4 var(--font-body); color: var(--ink); background: var(--field);
+  border: 1px solid var(--line); border-radius: 3px; padding: 8px 10px; min-width: 0;
+}
+textarea { resize: vertical; min-height: 84px; }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: .75; }
+label, .lab { display: block; font: 500 11px/1.3 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
+.opt .lab, .opt { margin-bottom: 0; }
+
+.sheet { background: var(--panel); border: 1px solid var(--line); padding: 20px; display: grid; gap: 22px; }
+.sheet-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; justify-content: space-between; border-bottom: 2px solid var(--ink); padding-bottom: 10px; }
+.sheet-head h2 { margin: 0; font: 700 18px var(--font-display); letter-spacing: .04em; text-transform: uppercase; }
+.stamp { font: 500 11px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--brass); border: 1px solid var(--brass); padding: 3px 8px; }
+.sec h3 { margin: 0 0 10px; font: 600 12px var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.inline { display: flex; gap: 6px; min-width: 0; }
+.inline > input, .inline > select { flex: 1; }
+.roll { padding: 0 11px; font-size: 16px; line-height: 1; flex: none; min-height: 36px; }
+.term { min-width: 0; }
+.termval { display: flex; gap: 6px; align-items: stretch; }
+.val { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--field); padding: 6px 10px; }
+.val b { display: block; font: 600 15px/1.3 var(--font-display); overflow-wrap: anywhere; }
+.val small { font: 500 11px var(--font-mono); color: var(--muted); }
+.why { font: 400 11px/1.45 var(--font-mono); color: var(--muted); margin-top: 5px; overflow-wrap: anywhere; }
+.glance { display: grid; gap: 8px 16px; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
+.glance div { border-left: 2px solid var(--brass); padding-left: 10px; font: 500 12px/1.4 var(--font-mono); color: var(--muted); }
+.glance b { display: block; font: 600 15px var(--font-display); color: var(--ink); }
+.texts { display: grid; gap: 14px; }
+.note { margin: 0; font-size: 13px; color: var(--muted); max-width: 75ch; }
+.banner { border: 1px solid var(--brass); color: var(--ink); background: var(--bg); padding: 10px 12px; font-size: 13px; }
+
+.tracks { display: grid; gap: 12px; }
+.track { border: 1px solid var(--line); background: var(--bg); padding: 14px; display: grid; gap: 12px; }
+.track-head { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.track-head .tn { font: 700 16px var(--font-display); color: var(--accent); padding-bottom: 8px; white-space: nowrap; }
+.track-head .tt { flex: 1; min-width: 180px; }
+.role { font: 600 11px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; padding: 3px 7px; border: 1px solid var(--ink); }
+.role.att { background: var(--ink); color: var(--bg); }
+.rm { margin-left: auto; color: var(--muted); }
+.track.bonus { margin-left: 18px; border-left: 3px solid var(--brass); }
+.comp { display: flex; gap: 6px; align-items: flex-start; }
+.comp p { margin: 0; flex: 1; font-size: 13px; }
+.comp b { font: 600 12px var(--font-mono); color: var(--brass); }
+.summary { font: 500 12px var(--font-mono); color: var(--muted); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.help { color: var(--muted); font-size: 13px; max-width: 70ch; margin: 0; }
+#export { font: 400 12px/1.5 var(--font-mono); min-height: 220px; }
+/* ----- print view: the paper is always light ----- */
+:root { --paper: #ffffff; --paper-ink: #1b1b1b; --paper-mute: #5a5a5a; --paper-line: #b4b4b4; --paper-shade: #eeeeee; --paper-accent: #a3311a; }
+.pp-view { overflow-x: auto; background: var(--line); padding: 14px; margin-top: 14px; }
+.zoomwrap { width: var(--pw); margin: 0 auto; }
+.page { width: var(--pw); height: calc(var(--ph) - 1mm); margin: 0 auto 14px; position: relative; overflow: hidden; background: var(--paper); color: var(--paper-ink);
+  font-family: var(--font-body); font-size: calc(10pt * var(--fs, 1)); line-height: 1.38; box-shadow: 0 1px 6px rgba(0,0,0,.3);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page * { min-width: 0; }
+.pi { height: 100%; padding: 13mm 13mm 15mm; box-sizing: border-box; }
+.pc { height: 100%; overflow: hidden; }
+.page p { margin: 0 0 .5em; text-align: justify; hyphens: auto; }
+.pp-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1em; border-bottom: 2px solid var(--paper-accent); padding-bottom: .5em; margin-bottom: .7em; }
+.pp-kind { font: 600 .72em var(--font-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--paper-accent); }
+.pp-head h2 { margin: .1em 0 0; font: 700 1.9em/1.05 var(--font-display); letter-spacing: .03em; text-transform: uppercase; color: var(--paper-ink); }
+.pp-scale { font: 600 .8em var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--paper-mute); white-space: nowrap; text-align: right; }
+.pp-meta { display: flex; flex-wrap: wrap; gap: .2em 2em; margin-bottom: .6em; }
+.blank { display: inline-block; min-width: 55mm; border-bottom: 1px solid var(--paper-ink); height: 1em; vertical-align: baseline; }
+.blank.big { min-width: 100mm; height: 1.2em; }
+.terms { border: 1px solid var(--paper-ink); background: var(--paper-shade); padding: .6em .8em; margin: .7em 0; display: grid; grid-template-columns: 1fr 1fr; gap: .25em 1.2em; }
+.terms .wide, .terms .money { grid-column: 1 / -1; }
+.terms .money { font: .78em/1.4 var(--font-mono); color: var(--paper-mute); border-top: 1px solid var(--paper-line); padding-top: .4em; margin-top: .2em; }
+.special { font-size: .9em; border-left: 2px solid var(--paper-mute); padding-left: .6em; }
+.pp-h { font: 700 .78em var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--paper-accent); margin: .9em 0 .35em; }
+.ruled i { display: block; border-bottom: 1px solid var(--paper-line); height: 1.7em; }
+.ptbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .85em; }
+.ptbl th, .ptbl td { border: 1px solid var(--paper-line); padding: .3em .4em; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+.ptbl thead th { background: var(--paper-shade); font: 600 .85em var(--font-mono); letter-spacing: .06em; text-transform: uppercase; }
+.ptbl td.n { text-align: center; font-weight: 700; }
+.ptbl tr.sub td { font-size: .92em; color: var(--paper-mute); border-top: 0; }
+.ptbl tr.bonus td { background: #f6f6f6; }
+.pf { position: absolute; left: 13mm; right: 13mm; bottom: 6mm; display: flex; justify-content: space-between; gap: 1em; font: .7em var(--font-mono); color: var(--paper-mute); border-top: 1px solid var(--paper-line); padding-top: .3em; }
+.stp { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; font-size: .95em; }
+.stp th, .stp td { border: 1px solid var(--paper-line); padding: .3em .3em; }
+.stp thead th { background: var(--paper-shade); font: 600 .72em/1.25 var(--font-mono); text-transform: uppercase; letter-spacing: .06em; }
+.stp th.sn, .stp tfoot th { background: var(--paper-shade); font: 700 .85em var(--font-mono); }
+.stp td.dash { color: #8f8f8f; }
+.stp td.start { font-weight: 700; background: #d4d4d4; border: 2.5px solid #000; }
+.stp td.start::before { content: "\25B6\00a0"; }
+.stp tfoot td { font-weight: 700; }
+.stp tr.tall td { height: 2.4em; }
+.rules { font-size: .82em; margin: .7em 0 0; padding-left: 1.2em; }
+.rules li { margin-bottom: .25em; }
+.fillin { display: flex; flex-wrap: wrap; gap: .4em 2em; font-size: .85em; margin-top: .7em; }
+@media screen { .page.over::before { content: "Text is too long for this page and will be cut off when printed."; position: absolute; top: 0; left: 0; right: 0; z-index: 2; background: #b00020; color: #fff; font: 600 11px var(--font-mono); padding: 4px 8px; } }
+@media print {
+  body { background: #fff; padding: 0; }
+  body::before, .bar, .toolrow, #status, .noprint { display: none !important; }
+  .wrap { max-width: none; margin: 0; }
+  .pp-view { padding: 0; margin: 0; background: none; overflow: visible; }
+  .zoomwrap { zoom: 1 !important; width: var(--pw); margin: 0; }
+  .page { margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  .page:last-child { break-after: auto; page-break-after: auto; }
+}
+@media (max-width: 520px) { .sheet { padding: 14px; } }
+</style>
+
+<div class="wrap">
+  <div class="bar">
+    <h1>Merc contract desk<small>Random mercenary contracts, any era</small></h1>
+    <div class="tabs" role="tablist" id="tabs"></div>
+  </div>
+  <div class="toolrow">
+    <div class="actions" id="actions"></div>
+    <div class="opts">
+      <label class="opt" for="scale"><span class="lab">Contract scale</span>
+        <select id="scale"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+    </div>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <main id="app"></main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var KEY = "merc-contract-desk-v2";
+
+  /* ---------- rules data (Hot Spots: Draconis Reach, Random Contracts, pp. 143-149) ---------- */
+  var FAMILIES = ["Expedition", "Garrison", "Raid", "Invasion"];
+  var LENGTH = { Raid: 3, Expedition: 3, Garrison: 6, Invasion: 6 };
+  var EMP_LABEL = { civilian: "Civilian organization", planetary: "Planetary government", merc: "Mercenary subcontract", corp: "Corporation", house: "House government", noble: "Noble (local)" };
+  var EMP_ROLL = { 2: "civilian", 3: "planetary", 4: "merc", 5: "corp", 6: "house", 7: "house", 8: "noble", 9: "corp", 10: "planetary", 11: "house", 12: "merc" };
+  var TERMS = [["pay", "Base pay"], ["support", "Support"], ["transport", "Transportation"], ["salvage", "Salvage rights"], ["command", "Command rights"]];
+
+  var N = null;
+  var STEPS = {
+    pay: [N, "50%", "55%", "60%", "70%", "80%", "90%", "100%", "110%", "120%", "130%", "140%", "150%", "160%", "170%", "180%", "190%", "200%"],
+    command: [N, N, N, "Integrated", N, N, N, "House", "Liaison", N, N, "Independent", N, N, N, N, N, N],
+    salvage: [N, "None", N, "Exchange", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%", N, N, N, N],
+    support: [N, "None", "Straight/20%", "Straight/40%", "Straight/60%", "Straight/70%", "Straight/80%", "Straight/90%", "Straight/100%", "Battle/10%", "Battle/20%", "Battle/30%", "Battle/40%", "Battle/50%", "Battle/75%", "Battle/100%", N, N],
+    transport: [N, N, N, N, N, "0%", "25%", "50%", "75%", "100%", N, N, N, N, N, N, N, N]
+  };
+  var INIT = {
+    pay: function (r) { return r <= 3 ? 3 : r <= 5 ? 4 : r <= 7 ? 5 : r <= 9 ? 6 : r <= 11 ? 7 : 8; },
+    support: function (r) { return r <= 5 ? 3 : r <= 7 ? 4 : r <= 9 ? 5 : r <= 11 ? 6 : 7; },
+    transport: function (r) { return r <= 5 ? 5 : r <= 7 ? 6 : r <= 9 ? 7 : r <= 11 ? 8 : 9; },
+    salvage: function (r) { return r <= 5 ? 3 : r <= 7 ? 4 : r <= 9 ? 5 : r <= 11 ? 6 : 7; },
+    command: function (r) { return r <= 5 ? 3 : r <= 7 ? 7 : r <= 9 ? 8 : 11; }
+  };
+  var MOD_E = {
+    pay: { civilian: -2, merc: -1, house: 1, corp: 2 },
+    support: { civilian: -2, corp: -2, planetary: 1, house: 2 },
+    transport: { civilian: -1, corp: 1, house: 1 },
+    salvage: { civilian: 4, corp: 2, planetary: 1, house: -2 },
+    command: { civilian: 4, merc: 3, house: -3 }
+  };
+  var MOD_F = {
+    pay: { Garrison: 1, Invasion: -1 },
+    support: { Expedition: 1, Invasion: 2 },
+    transport: { Garrison: 1, Invasion: -1 },
+    salvage: { Raid: -1, Garrison: -2, Invasion: 1 },
+    command: { Invasion: -2, Expedition: 2 }
+  };
+  var TRACKS = {
+    Raid: ["Pushback", "Breakthrough", "Recon", "Strike", "Objective Raid", "Objective Raid"],
+    Expedition: ["Recon", "Recon", "Pursuit", "Flank", "Strike", "Retreat"],
+    Garrison: ["Pursuit", "Meeting Engagement", "Recon", "Pushback", "Strike", "Pursuit"],
+    Invasion: ["Assault", "Breakthrough", "Flank", "Meeting Engagement", "Meeting Engagement", "Pushback"]
+  };
+  var THREE = {
+    1: ["0-1-0", "0-1-0", "0-1-0", "0-0-1", "0-0-1", "1-0-0"],
+    2: ["0-1-1", "0-1-1", "0-1-1", "1-0-1", "0-0-2", "0-2-0"],
+    3: ["0-1-2", "1-1-1", "1-1-1", "0-2-1", "2-0-1", "2-1-0"]
+  };
+  var SIX = {
+    1: ["0-1-0-0-0-0", "0-0-0-0-1-0", "0-1-0-0-0-0", "1-0-0-0-0-0", "0-0-0-0-0-1", "0-0-0-1-0-0"],
+    2: ["0-1-0-1-0-0", "0-0-1-0-1-0", "0-0-1-0-0-1", "0-1-1-0-0-0", "0-0-0-1-1-0", "0-0-2-0-0-0"],
+    3: ["0-1-0-1-0-1", "0-1-0-1-1-0", "0-1-1-1-0-0", "0-0-0-1-1-1", "0-2-0-1-0-0", "0-0-0-2-1-0"],
+    4: ["0-1-0-1-1-1", "0-1-1-1-1-0", "0-0-1-1-1-1", "0-2-0-1-0-1", "0-0-2-0-1-1", "0-2-1-0-1-0"],
+    5: ["0-1-1-1-1-1", "0-1-1-1-0-2", "0-2-0-2-0-1", "0-2-1-0-1-1", "0-2-2-1-0-0", "0-0-0-2-2-1"],
+    6: ["1-1-1-1-1-1", "0-2-1-1-1-1", "0-0-2-1-1-2", "0-1-1-2-1-1", "0-1-1-2-0-2", "0-1-2-2-1-0"]
+  };
+  /* Short paraphrases of the Command Complications table (p. 149). Check the book for exact wording. */
+  var COMP = [null,
+    "Pick the mapsheet for this track. If both players roll this, they agree on one. Alpha Strike: move up to 1D6 terrain pieces.",
+    "Ammo is hard to find: no rearm activity between this track and the next.",
+    "Trade opportunity: +250 SP per Scale as bonus pay after the track.",
+    "No complication.",
+    "Brightly marked units: the Woods target number modifier against you is 1 lower this track.",
+    "Outmaneuver the enemy: after edge selection, shift your home edge to an adjacent edge. If both roll it, the Attacker shifts first.",
+    "Maintenance red tape: your opponent may reroll one Determining Critical Hits result once this track.",
+    "Comms bog down: your opponent may reroll their initiative once during the next track.",
+    "Local guerrillas back your opponent: 2 Foot Conventional infantry platoons per Scale, deployed anywhere at the start of turn 2.",
+    "Coordination delays: your opponent gets 12 BSP (Alpha Strike: 20 PV of vehicles or infantry) per Scale.",
+    "Logistics bungle: your support rights for SP activities count as 4 steps lower (minimum step 0) until the next track.",
+    "Security failure: your opponent may empty one of your ammo bins before deployment (Alpha Strike: one Weapon Hit).",
+    "Aerospace support: you get one extra Strike Battlefield Support choice per Scale this track.",
+    "Conflicting orders: your opponent gets +2 to initiative rolls this track.",
+    "Accounting error: after the track you may roll three times on the Purchase table instead of once."
+  ];
+  var SPECIAL = {
+    "Pirate Hunt": "Starts as an expedition. When the hunter wins an expedition track, switch to raid tracks. If either side wins two tracks in a row, the contract ends and that side counts as winning every remaining track. The loser gets no combat pay or bonus for them.",
+    "Guerrilla Operation": "All SP activity costs are doubled and no support or battle loss compensation is paid during the contract. At the end, the employer pays double the support and battle loss terms that accrued.",
+    "Cadre Duty": "Uses garrison track rules, but no damage sticks. Damage and destroyed units reset after each track, and combat pay is quartered (round up)."
+  };
+  var REPAIR = function (r) {
+    return r === 2 ? "Hasty repairs: armor and rearm only, same units as the last track where possible"
+      : r <= 9 ? "Standard repair times"
+      : r <= 11 ? "Extended repairs: non-crippled and non-destroyed repairs finish before the next track"
+      : "All the time in the world: all repairs and healing finish before the next track";
+  };
+  var DEFAULT_HOUSE = "Next track as rolled | 5\nBranch: bonus track ({TRACK}) before the next track | 2\nBranch: skip the next track | 1\nBranch: contract ends early, full combat pay | 1";
+
+  /* ---------- state ---------- */
+  var state = { tab: "mine", scale: 1, house: DEFAULT_HOUSE, print: { which: "both", paper: "A4" }, c: { mine: blank(), opp: blank() }, tracks: { owner: "mine", note: "", intensity: "", list: [] } };
+  var armed = false, showExport = false;
+
+  function blank() {
+    return { name: "", num: "", employer: "", location: "", brief: "", details: "", flavor: "",
+      empKey: "corp", empWhy: "", family: "Raid", subtype: "None", famWhy: "",
+      steps: { pay: 7, support: 7, transport: 7, salvage: 7, command: 7 }, init: { pay: 7, support: 7, transport: 7, salvage: 7, command: 7 }, why: {} };
+  }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function d6() { return 1 + Math.floor(Math.random() * 6); }
+  function r2() { return d6() + d6(); }
+  function newNum() { return String(100000 + Math.floor(Math.random() * 900000)) + "ABCDEFGHJKLMNPRSTUVWXYZ".charAt(Math.floor(Math.random() * 23)); }
+  function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
+  function other(side) { return side === "mine" ? "opp" : "mine"; }
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return false;
+      var d = JSON.parse(raw);
+      if (!d || !d.c || !d.c.mine || !d.c.opp || !d.tracks) return false;
+      state.tab = d.tab || "mine"; state.scale = d.scale || 1; state.house = d.house || DEFAULT_HOUSE;
+      state.c.mine = Object.assign(blank(), d.c.mine); state.c.opp = Object.assign(blank(), d.c.opp);
+      state.tracks = Object.assign({ owner: "mine", note: "", intensity: "", list: [] }, d.tracks);
+      state.tracks.list.forEach(function (t) { if (!t.bonus) t.bonus = { mine: null, opp: null }; });
+      state.print = Object.assign({ which: "both", paper: "A4" }, d.print || {});
+      ["mine", "opp"].forEach(function (s) { if (!state.c[s].num) state.c[s].num = newNum(); var k = state.c[s]; if ((k.family === "Raid" || k.family === "Invasion") && k.subtype === k.family) k.subtype = "None"; });
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* ---------- step helpers ---------- */
+  function resolveStep(t, s) { s = clamp(s, 1, 17); while (!STEPS[t][s]) s += s < 7 ? 1 : -1; return s; }
+  function nudge(t, s, dir) { var n = s + dir; while (n >= 1 && n <= 17 && !STEPS[t][n]) n += dir; return (n >= 1 && n <= 17) ? n : s; }
+  function val(c, t) { return STEPS[t][c.steps[t]]; }
+  function pct(str) { var m = /(\d+(?:\.\d+)?)\s*%/.exec(str || ""); return m ? parseFloat(m[1]) : null; }
+  function sign(n) { return (n > 0 ? "+" : "") + n; }
+
+  /* ---------- rolling ---------- */
+  function rollEmployer(c) { var r = r2(); c.empKey = EMP_ROLL[r]; c.empWhy = "2D6 " + r; }
+  function subFor(fam) {
+    var s = r2();
+    if (fam === "Expedition") return s <= 8 ? "Standard Expedition" : s <= 11 ? "Pirate Hunt" : "Guerrilla Operation";
+    if (fam === "Garrison") return s <= 5 ? "Cadre Duty" : "Garrison";
+    return "None";
+  }
+  function rollFamily(side) {
+    var c = state.c[side], r, fam;
+    if (side === "mine") {
+      r = r2();
+      fam = r <= 4 ? "Expedition" : r <= 6 ? "Garrison" : r <= 9 ? "Raid" : "Invasion";
+      c.famWhy = "2D6 " + r;
+    } else {
+      var p = state.c.mine.family; r = r2();
+      if (p === "Expedition") fam = r <= 8 ? "Garrison" : "Raid";
+      else if (p === "Garrison") fam = r <= 4 ? "Expedition" : r <= 8 ? "Raid" : "Invasion";
+      else if (p === "Raid") fam = r <= 7 ? "Expedition" : r <= 10 ? "Garrison" : r === 11 ? "Raid" : "Invasion";
+      else fam = r <= 4 ? "Expedition" : r <= 8 ? "Garrison" : r === 9 ? "Raid" : "Invasion";
+      c.famWhy = "2D6 " + r + " on the opposing column for " + p;
+    }
+    c.family = fam; c.subtype = subFor(fam);
+  }
+  function rollTerm(c, t) {
+    var roll = r2(), init = INIT[t](roll), me = MOD_E[t][c.empKey] || 0, mf = MOD_F[t][c.family] || 0, raw = init + me + mf, step = resolveStep(t, raw);
+    c.steps[t] = step; c.init[t] = step;
+    var parts = ["2D6 " + roll + " = step " + init];
+    if (me) parts.push(EMP_LABEL[c.empKey] + " " + sign(me));
+    if (mf) parts.push(c.family + " " + sign(mf));
+    var s = parts.join(", ");
+    if (me || mf) s += " = step " + raw;
+    if (raw !== step) s += ", nearest listed step " + step;
+    c.why[t] = s;
+  }
+  function rollTerms(side) { var c = state.c[side]; rollEmployer(c); TERMS.forEach(function (t) { rollTerm(c, t[0]); }); }
+
+  function trackCount(fam) {
+    var r = r2();
+    if (fam === "Raid" || fam === "Expedition") return r <= 8 ? 1 : r <= 11 ? 2 : 3;
+    if (fam === "Garrison") return r <= 4 ? 0 : r <= 6 ? 1 : r <= 8 ? 2 : r === 9 ? 3 : r <= 11 ? 4 : 5;
+    return r <= 5 ? 2 : r <= 7 ? 3 : r <= 9 ? 4 : r <= 11 ? 5 : 6;
+  }
+  function houseRoll() {
+    var rows = String(state.house || "").split("\n").map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      var i = l.lastIndexOf("|"), w = i > 0 ? parseFloat(l.slice(i + 1)) : NaN;
+      return !isNaN(w) && w >= 0 ? { t: l.slice(0, i).trim(), w: w } : { t: l, w: 1 };
+    });
+    var total = rows.reduce(function (a, x) { return a + x.w; }, 0);
+    if (!rows.length || total <= 0) return { text: "", bonus: null };
+    var n = Math.random() * total, out = rows[rows.length - 1].t;
+    for (var i = 0; i < rows.length; i++) { n -= rows[i].w; if (n < 0) { out = rows[i].t; break; } }
+    var type = null;
+    var text = out.replace(/\{TRACK\}/g, function () { if (!type) type = TRACKS[state.c[state.tracks.owner].family][d6() - 1]; return type; });
+    return { text: text, bonus: type ? newBonus(type) : null };
+  }
+  function newBonus(type) {
+    return { type: type, roll: d6(), comp: { mine: compRoll("mine"), opp: compRoll("opp") }, notes: { mine: "", opp: "" } };
+  }
+  function compRoll(side) {
+    var rights = val(state.c[side], "command"), n;
+    if (rights === "Independent") n = d6();
+    else if (rights === "Liaison") n = d6() + 2;
+    else if (rights === "House") n = r2() + 1;
+    else n = r2() + 3;
+    return clamp(n, 1, 15);
+  }
+  function normalizeTracks() {
+    var L = state.tracks.list; if (!L.length) return;
+    var last = L[L.length - 1];
+    ["mine", "opp"].forEach(function (s) { if (/^next track/i.test(last.branch[s])) last.branch[s] = "Contract ends here"; });
+  }
+  function fixRepairs() {
+    var L = state.tracks.list;
+    L.forEach(function (t, i) { t.repair = (L[i + 1] && L[i + 1].month === t.month) ? (t.repair || r2()) : null; });
+  }
+  function rollTracks() {
+    var T = state.tracks, mine = state.c.mine, opp = state.c.opp, old = T.list;
+    T.owner = "mine"; T.note = ""; T.intensity = "";
+    var n = trackCount(mine.family);
+    if (n === 0) {
+      T.owner = "opp";
+      n = trackCount(opp.family);
+      T.note = "Your garrison contract rolled 0 tracks, so you have no combat on it. The opposing contract rolled its own track count instead (" + n + "). You may use Taking One for the Team to play the opposing force.";
+    }
+    var len = LENGTH[mine.family], list = [];
+    if (n > 0) {
+      n = clamp(n, 1, len === 3 ? 3 : 6);
+      var row = (len === 3 ? THREE : SIX)[n][d6() - 1];
+      T.intensity = row;
+      row.split("-").forEach(function (k, mi) {
+        for (var j = 0; j < +k; j++) list.push(newTrack(mi + 1, old[list.length]));
+      });
+    }
+    T.list = list; fixRepairs(); normalizeTracks();
+  }
+  function newTrack(month, prev) {
+    var fam = state.c[state.tracks.owner].family, hm = houseRoll(), ho = houseRoll();
+    return { month: month, type: TRACKS[fam][d6() - 1], roll: d6(), repair: null,
+      comp: { mine: compRoll("mine"), opp: compRoll("opp") }, branch: { mine: hm.text, opp: ho.text }, bonus: { mine: hm.bonus, opp: ho.bonus },
+      notes: prev && prev.notes ? prev.notes : { mine: "", opp: "" } };
+  }
+  function rollAll() { rollFamily("mine"); rollFamily("opp"); rollTerms("mine"); rollTerms("opp"); rollTracks(); state.c.mine.num = newNum(); state.c.opp.num = newNum(); }
+
+  function roleOwner(t) {
+    var fam = state.c[state.tracks.owner].family;
+    if (fam === "Raid") return t.roll >= 2 ? "Attacker" : "Defender";
+    if (fam === "Garrison") return t.roll >= 2 ? "Defender" : "Attacker";
+    if (fam === "Expedition") return (t.type === "Recon" || t.type === "Strike") ? "Attacker" : "Defender";
+    return t.roll >= 3 ? "Attacker" : "Defender";
+  }
+  function roleFor(side, t) { var r = roleOwner(t); return side === state.tracks.owner ? r : (r === "Attacker" ? "Defender" : "Attacker"); }
+
+  /* ---------- text export ---------- */
+  function glance(side) {
+    var c = state.c[side], sc = +state.scale, p = pct(val(c, "pay")), L = LENGTH[state.c.mine.family];
+    return { base: p == null ? null : 500 * sc * p / 100, maint: 500 * sc, combat: 500 * sc, len: L };
+  }
+  function toText(side) {
+    var c = state.c[side], g = glance(side), L = [], T = state.tracks;
+    L.push((side === "mine" ? "CONTRACT" : "OPPOSING CONTRACT") + (c.name ? ": " + c.name : ""));
+    L.push("Employer: " + (c.employer || "(unnamed)") + " [" + EMP_LABEL[c.empKey] + "]");
+    L.push("Location: " + (c.location || "(unset)"));
+    L.push("Type: " + c.family + (c.subtype === "None" ? "" : " (" + c.subtype + ")") + ", " + g.len + " months, Scale " + state.scale);
+    TERMS.forEach(function (t) { L.push(t[1] + ": " + val(c, t[0]) + " (step " + c.steps[t[0]] + ")"); });
+    if (g.base != null) L.push("Base pay: " + g.base + " SP per month, maintenance " + g.maint + " SP per month");
+    if (SPECIAL[c.subtype]) L.push("Special: " + SPECIAL[c.subtype]);
+    if (c.brief) L.push("", "BRIEFING", c.brief);
+    if (c.details) L.push("", "DETAILS", c.details);
+    if (c.flavor) L.push("", "FLAVOR", c.flavor);
+    L.push("", "TRACKS (" + T.list.length + (T.intensity ? ", intensity " + T.intensity : "") + ")");
+    if (T.note) L.push(T.note);
+    T.list.forEach(function (t, i) {
+      L.push((i + 1) + ". Month " + t.month + ": " + t.type + " (" + roleFor(side, t) + ")");
+      L.push("   Complication: " + t.comp[side] + ". " + COMP[t.comp[side]]);
+      if (t.repair) L.push("   Repairs after this track: " + REPAIR(t.repair));
+      L.push("   If you win: " + t.branch[side] + " | If they win: " + t.branch[other(side)]);
+      if (t.notes[side]) L.push("   Notes: " + t.notes[side]);
+      ["mine", "opp"].forEach(function (w) {
+        var bo = t.bonus && t.bonus[w];
+        if (!bo) return;
+        L.push((i + 1) + "." + (w === "mine" ? "a" : "b") + ". Bonus track if " + (w === side ? "you" : "they") + " win: " + bo.type + " (" + roleFor(side, bo) + ")");
+        L.push("   Complication: " + bo.comp[side] + ". " + COMP[bo.comp[side]]);
+        if (bo.notes[side]) L.push("   Notes: " + bo.notes[side]);
+      });
+    });
+    return L.join("\n");
+  }
+
+  /* ---------- rendering ---------- */
+  function rollBtn(act, attrs, label) { return '<button class="roll" data-act="' + act + '" ' + attrs + ' aria-label="' + label + '" title="' + label + '">↻</button>'; }
+  function termHtml(side, t, label) {
+    var c = state.c[side], s = c.steps[t], d = s - (c.init[t] || s);
+    return '<div class="term"><span class="lab">' + label + '</span><div class="termval">' +
+      '<button class="roll" data-act="step" data-side="' + side + '" data-k="' + t + '" data-dir="-1" aria-label="Lower ' + label + ' one step" title="Lower one step">−</button>' +
+      '<div class="val"><b>' + esc(STEPS[t][s]) + '</b><small>Step ' + s + (d ? " (" + sign(d) + " negotiated)" : "") + "</small></div>" +
+      '<button class="roll" data-act="step" data-side="' + side + '" data-k="' + t + '" data-dir="1" aria-label="Raise ' + label + ' one step" title="Raise one step">+</button>' +
+      rollBtn("roll-term", 'data-side="' + side + '" data-k="' + t + '"', "Reroll " + label) + '</div><div class="why">' + esc(c.why[t] || "") + "</div></div>";
+  }
+  function trackHtml(side, t, i) {
+    var role = roleFor(side, t), id = side + "-t" + i, c = state.c[side];
+    var fam = state.c[state.tracks.owner].family;
+    var roleNote = fam === "Expedition" ? "set by track type" : "1D6 " + t.roll;
+    function branch(who, label) {
+      return '<div class="term"><label for="' + id + "-b" + who + '">' + label + '</label><div class="inline"><input id="' + id + "-b" + who + '" data-side="' + side + '" data-t="' + i + '" data-br="' + who + '" value="' + esc(t.branch[who]) + '">' +
+        rollBtn("roll-branch", 'data-side="' + side + '" data-i="' + i + '" data-who="' + who + '"', "Reroll " + label) + "</div></div>";
+    }
+    return '<div class="track"><div class="track-head"><span class="tn">Track ' + (i + 1) + '</span>' +
+      '<div class="tt"><label for="' + id + '-type">Month ' + t.month + " track type</label><div class=\"inline\"><input id=\"" + id + '-type" data-side="' + side + '" data-t="' + i + '" data-f="type" value="' + esc(t.type) + '">' +
+      rollBtn("roll-type", 'data-i="' + i + '"', "Reroll track type") + "</div></div>" +
+      '<span class="role ' + (role === "Attacker" ? "att" : "") + '">' + role + '</span><span class="summary">' + roleNote + "</span>" +
+      rollBtn("roll-role", 'data-i="' + i + '"', "Reroll attacker or defender") +
+      '<button class="rm" data-act="del-track" data-i="' + i + '">Remove</button></div>' +
+      '<div class="comp"><p><b>Your complication ' + t.comp[side] + "</b> (" + esc(val(c, "command")) + " command rights). " + esc(COMP[t.comp[side]]) + "</p>" +
+      rollBtn("roll-comp", 'data-side="' + side + '" data-i="' + i + '"', "Reroll complication") + "</div>" +
+      (t.repair ? '<div class="comp"><p><b>Repairs</b> before the next track this month: ' + esc(REPAIR(t.repair)) + "</p>" + rollBtn("roll-repair", 'data-i="' + i + '"', "Reroll repair time") + "</div>" : "") +
+      '<div class="grid">' + branch(side, "If you win (house rule)") + branch(other(side), "If they win (house rule)") + "</div>" +
+      (function () {
+        var adds = ["mine", "opp"].filter(function (w) { return !(t.bonus && t.bonus[w]); }).map(function (w) {
+          return '<button data-act="add-bonus" data-i="' + i + '" data-who="' + w + '">Add bonus track ' + (i + 1) + "." + (w === "mine" ? "a" : "b") + " (if " + (w === side ? "you" : "they") + " win)</button>";
+        }).join("");
+        return adds ? '<div class="row-actions">' + adds + "</div>" : "";
+      })() +
+      '<div><label for="' + id + '-notes">Track notes</label><textarea id="' + id + '-notes" data-side="' + side + '" data-t="' + i + '" data-n="' + side + '" placeholder="Map, forces, objectives, special rules">' + esc(t.notes[side]) + "</textarea></div></div>";
+  }
+  function bonusHtml(side, t, i) {
+    return ["mine", "opp"].map(function (who) {
+      var bo = t.bonus && t.bonus[who];
+      if (!bo) return "";
+      var label = (i + 1) + "." + (who === "mine" ? "a" : "b"), id = side + "-t" + i + "-bn" + who, role = roleFor(side, bo);
+      var fam = state.c[state.tracks.owner].family, roleNote = fam === "Expedition" ? "set by track type" : "1D6 " + bo.roll;
+      var at = 'data-side="' + side + '" data-i="' + i + '" data-who="' + who + '"';
+      return '<div class="track bonus"><div class="track-head"><span class="tn">Track ' + label + "</span>" +
+        '<div class="tt"><label for="' + id + '-type">Bonus track, plays before track ' + (i + 2) + " if " + (who === side ? "you" : "they") + ' win</label><div class="inline">' +
+        '<input id="' + id + '-type" data-side="' + side + '" data-t="' + i + '" data-bn="' + who + '" data-f="type" value="' + esc(bo.type) + '">' + rollBtn("roll-bonus-type", at, "Reroll bonus track type") + "</div></div>" +
+        '<span class="role ' + (role === "Attacker" ? "att" : "") + '">' + role + '</span><span class="summary">' + roleNote + "</span>" + rollBtn("roll-bonus-role", at, "Reroll attacker or defender") +
+        '<button class="rm" data-act="del-bonus" data-i="' + i + '" data-who="' + who + '">Remove</button></div>' +
+        '<div class="comp"><p><b>Your complication ' + bo.comp[side] + "</b> (" + esc(val(state.c[side], "command")) + " command rights). " + esc(COMP[bo.comp[side]]) + "</p>" + rollBtn("roll-bonus-comp", at, "Reroll complication") + "</div>" +
+        '<div><label for="' + id + '-notes">Bonus track notes</label><textarea id="' + id + '-notes" data-side="' + side + '" data-t="' + i + '" data-bn="' + who + '" data-n="' + side + '" placeholder="Map, forces, objectives, special rules">' + esc(bo.notes[side]) + "</textarea></div></div>";
+    }).join("");
+  }
+  function sheetHtml(side) {
+    var c = state.c[side], mine = side === "mine", T = state.tracks, g = glance(side);
+    var empOpts = Object.keys(EMP_LABEL).map(function (k) { return '<option value="' + k + '"' + (c.empKey === k ? " selected" : "") + ">" + EMP_LABEL[k] + "</option>"; }).join("");
+    var famOpts = FAMILIES.map(function (f) { return '<option' + (c.family === f ? " selected" : "") + ">" + f + "</option>"; }).join("");
+    var branchCount = 0, bonusCount = 0;
+    T.list.forEach(function (t) { ["mine", "opp"].forEach(function (s) { if (/^branch:/i.test(t.branch[s])) branchCount++; if (t.bonus && t.bonus[s]) bonusCount++; }); });
+    return '<section class="sheet" aria-label="' + (mine ? "Your contract" : "Opposing contract") + '">' +
+      '<div class="sheet-head"><h2>' + (mine ? "Mercenary contract" : "Opposing contract") + '</h2><span class="stamp">' + (mine ? "Your unit" : "Rival unit") + "</span></div>" +
+      '<div class="sec"><h3>Parties and place</h3><div class="grid">' +
+        '<div><label for="' + side + '-name">Mission name</label><input id="' + side + '-name" data-side="' + side + '" data-f="name" value="' + esc(c.name) + '" placeholder="e.g. Operation Cold Harbor"></div>' +
+        '<div><label for="' + side + '-num">Contract #</label><div class="inline"><input id="' + side + '-num" data-side="' + side + '" data-f="num" value="' + esc(c.num) + '">' + rollBtn("roll-num", 'data-side="' + side + '"', "New contract number") + "</div></div>" +
+        '<div><label for="' + side + '-employer">Employer name</label><input id="' + side + '-employer" data-side="' + side + '" data-f="employer" value="' + esc(c.employer) + '" placeholder="e.g. Hargrove Mining Consortium"></div>' +
+        '<div><label for="' + side + '-location">Location</label><input id="' + side + '-location" data-side="' + side + '" data-f="location" value="' + esc(c.location) + '" placeholder="Planet, region, or site"></div>' +
+        '<div><label for="' + side + '-empKey">Employer type</label><div class="inline"><select id="' + side + '-empKey" data-side="' + side + '" data-sel="empKey">' + empOpts + "</select>" + rollBtn("roll-emp", 'data-side="' + side + '"', "Reroll employer type") + '</div><div class="why">' + esc(c.empWhy) + "</div></div>" +
+        '<div><label for="' + side + '-family">Contract type</label><div class="inline"><select id="' + side + '-family" data-side="' + side + '" data-sel="family">' + famOpts + "</select>" + rollBtn("roll-fam", 'data-side="' + side + '"', "Reroll contract type") + '</div><div class="why">' + esc(c.famWhy) + "</div></div>" +
+        '<div><label for="' + side + '-subtype">Subtype</label><input id="' + side + '-subtype" data-side="' + side + '" data-f="subtype" value="' + esc(c.subtype) + '"><div class="why">Length: ' + g.len + " months (set by the primary contract)</div></div>" +
+      "</div>" + (SPECIAL[c.subtype] ? '<p class="note" style="margin-top:12px"><b>' + esc(c.subtype) + ":</b> " + esc(SPECIAL[c.subtype]) + "</p>" : "") + "</div>" +
+      '<div class="sec"><h3>Terms (steps from the Contract Steps Table)</h3><div class="grid">' + TERMS.map(function (t) { return termHtml(side, t[0], t[1]); }).join("") + "</div>" +
+        '<p class="note" style="margin-top:12px">Use − and + to negotiate. Steps without a listed value are skipped, as in the book. The rolled step already includes employer and contract type modifiers.</p></div>' +
+      '<div class="sec"><h3>Money at Scale ' + state.scale + "</h3><div class=\"glance\" data-glance=\"" + side + "\">" +
+        "<div>Base pay per month<b>" + (g.base == null ? "n/a" : g.base + " SP") + "</b></div><div>Maintenance per month<b>" + g.maint + " SP</b></div><div>Combat pay per successful track<b>" + g.combat + " SP</b></div></div></div>" +
+      '<div class="sec"><h3>Briefing</h3><div class="texts">' +
+        '<div><label for="' + side + '-brief">Briefing</label><textarea id="' + side + '-brief" data-side="' + side + '" data-f="brief" placeholder="What the employer tells you the job is">' + esc(c.brief) + "</textarea></div>" +
+        '<div><label for="' + side + '-details">Details</label><textarea id="' + side + '-details" data-side="' + side + '" data-f="details" placeholder="Clauses, intel, restrictions, deadlines">' + esc(c.details) + "</textarea></div>" +
+        '<div><label for="' + side + '-flavor">Flavor and fluff</label><textarea id="' + side + '-flavor" data-side="' + side + '" data-f="flavor" placeholder="Rumors, local color, the stuff they don\'t put in writing">' + esc(c.flavor) + "</textarea></div>" +
+      "</div></div>" +
+      '<div class="sec"><h3>Tracks</h3>' + (mine ? "" : '<p class="note" style="margin-bottom:12px">The primary contract sets the tracks. Roles are flipped and the complications use this contract\'s command rights.</p>') +
+        (T.note ? '<div class="banner" style="margin-bottom:12px">' + esc(T.note) + "</div>" : "") +
+        '<div class="tracks">' + (T.list.length ? T.list.map(function (t, i) { return trackHtml(side, t, i) + bonusHtml(side, t, i); }).join("") : '<p class="note">No tracks on this contract. Add one or reroll the tracks.</p>') + "</div>" +
+        '<div class="row-actions" style="margin-top:12px"><button data-act="add-track">Add track</button><button data-act="roll-tracks">Reroll all tracks</button>' +
+        '<span class="summary">' + T.list.length + " tracks" + (bonusCount ? " plus " + bonusCount + " bonus" : "") + (T.intensity ? ", intensity " + T.intensity : "") + ", " + branchCount + " house-rule branches</span></div></div>" +
+    "</section>";
+  }
+  function houseHtml() {
+    return '<section class="sheet" aria-label="House branching"><div class="sheet-head"><h2>House branching</h2><span class="stamp">My own table</span></div>' +
+      '<p class="help">The random contract pages have no branching rules, so this table is my own addition. Each track rolls one result for what happens if you win and one for what happens if they win. One option per line, with an optional weight after a bar. Lines starting with Branch: are counted as branches, and {TRACK} is replaced with a rolled track type. A line with {TRACK} also adds a bonus track under that track, numbered like 2.a (if your contract wins) or 2.b (if the opposing contract wins). Edit it freely.</p>' +
+      '<div><label for="house">Outcomes</label><textarea id="house" data-house="1" spellcheck="false" style="min-height:160px;font-family:var(--font-mono);font-size:13px">' + esc(state.house) + "</textarea></div>" +
+      '<div class="row-actions"><button data-act="reset-house">' + (armed ? "Click again to restore defaults" : "Restore default table") + "</button></div></section>";
+  }
+  function exportHtml(side) {
+    return '<section class="sheet" style="margin-top:16px"><div class="sec"><h3>Plain text</h3><label for="export">Select and copy if the button does not work</label><textarea id="export" readonly>' + esc(toText(side)) + "</textarea></div></section>";
+  }
+  function render() {
+    var tabs = [["mine", "Your contract"], ["opp", "Opposing contract"], ["print", "Print view"], ["house", "House branching"]];
+    document.getElementById("tabs").innerHTML = tabs.map(function (t) {
+      return '<button class="tab" role="tab" data-act="tab" data-tab="' + t[0] + '" aria-selected="' + (state.tab === t[0]) + '">' + t[1] + "</button>";
+    }).join("");
+    var sheet = state.tab === "mine" || state.tab === "opp";
+    document.getElementById("actions").innerHTML = sheet
+      ? '<button class="primary" data-act="roll-all">Roll both contracts</button><button data-act="roll-terms">Reroll these terms</button><button data-act="roll-tracks">Reroll tracks</button><button data-act="copy">Copy as text</button>'
+      : "";
+    document.getElementById("app").innerHTML = sheet ? sheetHtml(state.tab) + (showExport ? exportHtml(state.tab) : "") : state.tab === "print" ? printHtml() : houseHtml();
+    if (state.tab === "print") {
+      fitPages();
+      try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (state.tab === "print") fitPages(); }); } catch (e) {}
+    }
+    document.getElementById("scale").value = String(state.scale);
+  }
+  var statusTimer;
+  function say(msg) { var el = document.getElementById("status"); el.textContent = msg; clearTimeout(statusTimer); statusTimer = setTimeout(function () { el.textContent = ""; }, 4000); }
+
+  /* ---------- print view ---------- */
+  var PAPER = { A4: { w: 210, h: 297, css: "A4" }, Letter: { w: 215.9, h: 279.4, css: "letter" } };
+  var PCOLS = [["pay", "Base Pay"], ["command", "Command Rights"], ["salvage", "Salvage Rights"], ["support", "Support"], ["transport", "Transportation Terms"]];
+  function termLabel(t, s) {
+    var v = STEPS[t][s];
+    return v == null ? "n/a" : v.replace(/\s*\/\s*/g, " / ").replace(/%/g, " percent") + " (" + s + ")";
+  }
+  function paras(txt) {
+    return String(txt || "").split(/\n+/).map(function (p) { return p.trim(); }).filter(Boolean).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("");
+  }
+  function typeAction(c) { return (c.subtype === c.family || c.subtype === "None" || c.subtype === "Standard Expedition") ? c.family : c.family + " (" + c.subtype + ")"; }
+  function ruled(n) { return '<div class="ruled">' + new Array(n + 1).join("<i></i>") + "</div>"; }
+  function blankOr(s) { return s ? esc(s) : '<span class="blank"></span>'; }
+
+  function frontHtml(side) {
+    var c = state.c[side], T = state.tracks, g = glance(side), sc = +state.scale, mine = side === "mine";
+    var ORDER = [["pay", "Base Pay"], ["support", "Support"], ["transport", "Transportation"], ["salvage", "Salvage Rights"], ["command", "Command Rights"]];
+    var rows = T.list.map(function (t, i) {
+      var n = i + 1, out = "";
+      out += '<tr><td class="n">' + n + "</td><td><b>" + esc(t.type) + "</b><br>Month " + t.month + " · " + roleFor(side, t) + "</td>" +
+        "<td><b>" + t.comp[side] + ".</b> " + esc(COMP[t.comp[side]]) + "</td><td>" + esc(t.branch[side]) + "</td><td>" + esc(t.branch[other(side)]) + "</td></tr>";
+      var extra = [];
+      if (t.repair) extra.push("Repairs afterward: " + REPAIR(t.repair));
+      if (t.notes[side]) extra.push("Notes: " + t.notes[side]);
+      if (extra.length) out += '<tr class="sub"><td></td><td colspan="4">' + esc(extra.join(" · ")) + "</td></tr>";
+      ["mine", "opp"].forEach(function (w) {
+        var bo = t.bonus && t.bonus[w];
+        if (!bo) return;
+        out += '<tr class="bonus"><td class="n">' + n + "." + (w === "mine" ? "a" : "b") + "</td><td><b>" + esc(bo.type) + "</b><br>Bonus · " + roleFor(side, bo) + "</td>" +
+          "<td><b>" + bo.comp[side] + ".</b> " + esc(COMP[bo.comp[side]]) + '</td><td colspan="2">Bonus track, played ' + (T.list[i + 1] ? "before track " + (n + 1) : "after track " + n) +
+          " if " + (w === side ? "you" : "they") + " win track " + n + "." + (bo.notes[side] ? " Notes: " + esc(bo.notes[side]) : "") + "</td></tr>";
+      });
+      return out;
+    }).join("");
+    var table = T.list.length
+      ? '<table class="ptbl"><colgroup><col style="width:7%"><col style="width:21%"><col style="width:36%"><col style="width:18%"><col style="width:18%"></colgroup>' +
+        "<thead><tr><th>#</th><th>Track</th><th>Command complication</th><th>If you win</th><th>If they win</th></tr></thead><tbody>" + rows + "</tbody></table>"
+      : "<p><i>No tracks on this contract.</i></p>";
+    return '<header class="pp-head"><div><span class="pp-kind">' + (mine ? "Mercenary contract" : "Opposing contract") + "</span><h2>" + (c.name ? esc(c.name) : '<span class="blank big"></span>') + '</h2></div><div class="pp-scale">Scale ' + sc + "</div></header>" +
+      '<div class="pp-meta"><div><b>Contract #:</b> ' + blankOr(c.num) + "</div><div><b>Employer:</b> " + blankOr(c.employer) + " (" + esc(EMP_LABEL[c.empKey]) + ")</div></div>" +
+      paras(c.flavor) +
+      '<div class="terms"><div class="wide"><b>Location (Primary Terrain):</b> ' + blankOr(c.location) + "</div>" +
+        "<div><b>Type of Action:</b> " + esc(typeAction(c)) + "</div><div><b>Length of Contract:</b> " + g.len + " months</div>" +
+        ORDER.map(function (t) { return "<div><b>" + t[1] + ":</b> " + esc(termLabel(t[0], c.steps[t[0]])) + "</div>"; }).join("") +
+        '<div class="money">Starting terms at Scale ' + sc + ": base pay " + (g.base == null ? "n/a" : g.base + " SP") + " per month, maintenance " + g.maint + " SP per month, combat pay " + g.combat + " SP per successful track. Numbers in brackets are steps on the Contract Steps Table (back).</div></div>" +
+      (SPECIAL[c.subtype] ? '<p class="special"><b>' + esc(c.subtype) + ":</b> " + esc(SPECIAL[c.subtype]) + "</p>" : "") +
+      '<div class="pp-h">Briefing</div>' + (c.brief ? paras(c.brief) : ruled(4)) +
+      (c.details ? '<div class="pp-h">Details</div>' + paras(c.details) : "") +
+      '<div class="pp-h">Tracks' + (T.intensity ? " (intensity " + T.intensity + ")" : "") + "</div>" + (T.note ? "<p><i>" + esc(T.note) + "</i></p>" : "") + table;
+  }
+
+  function backHtml(side) {
+    var c = state.c[side], sc = +state.scale, body = "", s;
+    for (s = 1; s <= 17; s++) {
+      body += '<tr><th class="sn">' + s + "</th>" + PCOLS.map(function (p) {
+        var v = STEPS[p[0]][s], start = c.steps[p[0]] === s;
+        return '<td class="' + (v == null ? "dash" : "") + (start ? " start" : "") + '">' + (v == null ? "—" : esc(v.replace(/\s*\/\s*/g, " / "))) + "</td>";
+      }).join("") + "</tr>";
+    }
+    return '<header class="pp-head"><div><span class="pp-kind">Contract negotiation</span><h2>' + (c.name ? esc(c.name) : '<span class="blank big"></span>') + '</h2></div><div class="pp-scale">Contract # ' + esc(c.num) + "<br>Scale " + sc + "</div></header>" +
+      '<p>The starting terms of this contract are marked <b>▶</b> in the table. Negotiate on this sheet, then write the final step for each term in the bottom row.</p>' +
+      '<table class="stp"><colgroup><col style="width:10%"><col style="width:16%"><col style="width:18%"><col style="width:16%"><col style="width:20%"><col style="width:20%"></colgroup>' +
+      "<thead><tr><th>Step</th>" + PCOLS.map(function (p) { return "<th>" + p[1] + "</th>"; }).join("") + "</tr></thead><tbody>" + body + "</tbody>" +
+      '<tfoot><tr><th>Start</th>' + PCOLS.map(function (p) { return "<td>" + c.steps[p[0]] + "</td>"; }).join("") + '</tr><tr class="tall"><th>Final</th>' + PCOLS.map(function () { return "<td></td>"; }).join("") + "</tr></tfoot></table>" +
+      '<div class="fillin"><span>Reputation spent: ______ of ' + (2 * sc) + '</span><span>Two-for-one swaps used: ______ of 2</span></div>' +
+      '<ul class="rules">' +
+      "<li><b>Reputation:</b> each point of Reputation raises one term by one step. At most twice the Scale (" + (2 * sc) + " at Scale " + sc + ") can be applied to one contract.</li>" +
+      "<li><b>Sacrifice:</b> give up two steps in one term to raise another term by one step. Do this at most twice.</li>" +
+      "<li><b>Limit:</b> no term may be raised more than once per Scale, so at most " + sc + " step" + (sc === 1 ? "" : "s") + " at Scale " + sc + ".</li>" +
+      "<li><b>Dashes:</b> a step marked with a dash cannot be chosen. Move on to the next listed step and spend every step it takes to get there, even if that is more than you wanted.</li>" +
+      "<li><b>Contract type</b> cannot be negotiated.</li>" +
+      "<li>Each player negotiates their own contract separately.</li></ul>" +
+      '<p style="font-size:.72em;color:var(--paper-mute);margin-top:.6em">Table and rules: BattleTech Hot Spots: Draconis Reach, Playing a Chaos Campaign, pp. 27–28.</p>';
+  }
+
+  function printHtml() {
+    var P = state.print, paper = PAPER[P.paper] || PAPER.A4;
+    var sides = P.which === "mine" ? ["mine"] : P.which === "opp" ? ["opp"] : ["mine", "opp"];
+    var embedded = false;
+    try { embedded = window.top !== window.self; } catch (e) { embedded = true; }
+    function opt(v, label, cur) { return '<option value="' + v + '"' + (cur === v ? " selected" : "") + ">" + label + "</option>"; }
+    var pages = sides.map(function (s) {
+      var c = state.c[s], foot = esc(c.name || "Contract") + " · #" + esc(c.num);
+      return '<div class="page"><div class="pi"><div class="pc">' + frontHtml(s) + '</div></div><div class="pf"><span>' + foot + "</span><span>Front</span></div></div>" +
+        '<div class="page"><div class="pi"><div class="pc">' + backHtml(s) + '</div></div><div class="pf"><span>' + foot + "</span><span>Back · negotiation</span></div></div>";
+    }).join("");
+    return "<style>@page { size: " + paper.css + "; margin: 0; }</style>" +
+      '<section class="sheet noprint"><div class="sheet-head"><h2>Print view</h2><span class="stamp">Front and back</span></div>' +
+      '<div class="grid"><div><label for="pp-which">Contracts to print</label><select id="pp-which" data-pp="which">' + opt("both", "Both contracts", P.which) + opt("mine", "Your contract only", P.which) + opt("opp", "Opposing contract only", P.which) + "</select></div>" +
+      '<div><label for="pp-paper">Paper</label><select id="pp-paper" data-pp="paper">' + opt("A4", "A4", P.paper) + opt("Letter", "US Letter", P.paper) + "</select></div></div>" +
+      '<div class="row-actions"><button class="primary" data-act="print">Print</button></div>' +
+      (embedded
+        ? '<p class="note">Printing is blocked while this page is shown inside Claude. Open the standalone copy of this page (merc-contract-desk.html) in your own browser and press Print there. The pages below show what will print.</p>'
+        : '<p class="note">Each contract prints as a front page and a back page. For double-sided printing choose "flip on long edge". If the browser adds a header or footer, switch it off in the print dialog.</p>') +
+      "</section>" +
+      '<div class="pp-view noprint-bg" id="ppview" style="--pw:' + paper.w + "mm;--ph:" + paper.h + 'mm"><div class="zoomwrap" id="zoomwrap">' + pages + "</div></div>";
+  }
+
+  function fitPages() {
+    var wrap = document.getElementById("zoomwrap");
+    if (!wrap || !wrap.querySelectorAll) return;
+    wrap.style.zoom = "";
+    var pages = wrap.querySelectorAll(".page");
+    Array.prototype.forEach.call(pages, function (pg) {
+      var pc = pg.querySelector(".pc"), fs = 1, guard = 0;
+      if (!pc) return;
+      pg.style.setProperty("--fs", "1");
+      while (pc.scrollHeight > pc.clientHeight + 1 && fs > 0.62 && guard++ < 20) { fs = Math.round((fs - 0.04) * 100) / 100; pg.style.setProperty("--fs", String(fs)); }
+      pg.classList.toggle("over", pc.scrollHeight > pc.clientHeight + 1);
+    });
+    var pv = document.getElementById("ppview");
+    if (pv && pages.length) {
+      var avail = pv.clientWidth - 28, pw = pages[0].offsetWidth;
+      if (avail > 0 && pw > avail) wrap.style.zoom = String(avail / pw);
+    }
+  }
+
+  /* ---------- events ---------- */
+  var app = document.getElementById("app");
+  app.addEventListener("input", function (e) {
+    var el = e.target;
+    if (el.dataset.house) { state.house = el.value; save(); return; }
+    if (el.dataset.sel) return;
+    var c = state.c[el.dataset.side];
+    if (!c) return;
+    if (el.dataset.t !== undefined) {
+      var t = state.tracks.list[+el.dataset.t]; if (!t) return;
+      if (el.dataset.bn) { var bo = t.bonus && t.bonus[el.dataset.bn]; if (!bo) return; if (el.dataset.n) bo.notes[el.dataset.n] = el.value; else bo[el.dataset.f] = el.value; }
+      else if (el.dataset.br) t.branch[el.dataset.br] = el.value; else if (el.dataset.n) t.notes[el.dataset.n] = el.value; else t[el.dataset.f] = el.value;
+    } else if (el.dataset.f) c[el.dataset.f] = el.value;
+    save();
+  });
+  app.addEventListener("change", function (e) {
+    var el = e.target;
+    if (el.dataset.pp) { state.print[el.dataset.pp] = el.value; save(); render(); return; }
+    if (!el.dataset.sel) return;
+    var c = state.c[el.dataset.side];
+    c[el.dataset.sel] = el.value;
+    if (el.dataset.sel === "family") c.subtype = el.value === "Garrison" ? "Garrison" : el.value === "Expedition" ? "Standard Expedition" : "None";
+    save(); render();
+  });
+  document.getElementById("scale").addEventListener("change", function (e) { state.scale = +e.target.value || 1; save(); render(); });
+
+  function copyText(side) {
+    var text = toText(side);
+    showExport = true; render();
+    var ta = document.getElementById("export");
+    var done = function () { say("Copied to clipboard."); };
+    var fail = function () { if (ta) { ta.focus(); ta.select(); } say("Select the text below and copy it."); };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fail); else fail(); } catch (e) { fail(); }
+  }
+
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]");
+    if (!b) return;
+    var act = b.dataset.act, side = b.dataset.side || state.tab, i = +b.dataset.i, k = b.dataset.k, T = state.tracks, t = T.list[i];
+    if (act !== "reset-house") armed = false;
+    if (act === "tab") { state.tab = b.dataset.tab; showExport = false; }
+    else if (act === "roll-all") { rollAll(); showExport = false; say("Both contracts rolled. Terms, types and tracks are fresh."); }
+    else if (act === "roll-terms") { rollTerms(state.tab); showExport = false; }
+    else if (act === "roll-tracks") { rollTracks(); showExport = false; }
+    else if (act === "copy") { copyText(state.tab); save(); return; }
+    else if (act === "print") { try { window.print(); } catch (err) {} return; }
+    else if (act === "roll-num") state.c[side].num = newNum();
+    else if (act === "roll-emp") rollEmployer(state.c[side]);
+    else if (act === "roll-fam") { rollFamily(side); say("Terms keep the values rolled earlier. Use Reroll these terms to apply the new type's modifiers."); }
+    else if (act === "roll-term") rollTerm(state.c[side], k);
+    else if (act === "step") { var c = state.c[side]; c.steps[k] = nudge(k, c.steps[k], +b.dataset.dir); }
+    else if (act === "roll-type" && t) { t.type = TRACKS[state.c[T.owner].family][d6() - 1]; }
+    else if (act === "roll-role" && t) { t.roll = d6(); }
+    else if (act === "roll-comp" && t) { t.comp[side] = compRoll(side); }
+    else if (act === "roll-repair" && t) { t.repair = r2(); }
+    else if (act === "roll-branch" && t) { var hr = houseRoll(); t.branch[b.dataset.who] = hr.text; t.bonus[b.dataset.who] = hr.bonus; normalizeTracks(); }
+    else if (act === "add-bonus" && t) { t.bonus[b.dataset.who] = newBonus(TRACKS[state.c[T.owner].family][d6() - 1]); }
+    else if (act === "del-bonus" && t) { t.bonus[b.dataset.who] = null; }
+    else if (act === "roll-bonus-type" && t && t.bonus[b.dataset.who]) { t.bonus[b.dataset.who].type = TRACKS[state.c[T.owner].family][d6() - 1]; }
+    else if (act === "roll-bonus-role" && t && t.bonus[b.dataset.who]) { t.bonus[b.dataset.who].roll = d6(); }
+    else if (act === "roll-bonus-comp" && t && t.bonus[b.dataset.who]) { t.bonus[b.dataset.who].comp[side] = compRoll(side); }
+    else if (act === "add-track") { if (T.list.length < 8) { var m = T.list.length ? T.list[T.list.length - 1].month : 1; T.list.push(newTrack(m)); fixRepairs(); normalizeTracks(); } else say("Eight tracks is the limit here."); }
+    else if (act === "del-track") { T.list.splice(i, 1); fixRepairs(); normalizeTracks(); }
+    else if (act === "reset-house") {
+      if (armed) { state.house = DEFAULT_HOUSE; armed = false; say("Default table restored."); }
+      else { armed = true; setTimeout(function () { if (armed) { armed = false; render(); } }, 4000); }
+    }
+    save(); render();
+  });
+
+  /* ---------- start ---------- */
+  window.addEventListener("resize", function () { if (state.tab === "print") fitPages(); });
+  if (!load()) { rollAll(); save(); }
+  render();
+})();
+</script>
+
+</body>
+</html>
